@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  passwordHash   String    @map("password_hash")
+  name           String
+  stripeCustomerId String? @unique @map("stripe_customer_id")
+  plan           Plan      @default(FREE)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  scans          Scan[]
+  mentions       Mention[]
+  removalRequests RemovalRequest[]
+  subscriptions  Subscription[]
+
+  @@map("users")
+}
+
+model Scan {
+  id        String     @id @default(cuid())
+  userId    String     @map("user_id")
+  query     String
+  status    ScanStatus @default(PENDING)
+  startedAt DateTime?  @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  createdAt DateTime   @default(now()) @map("created_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mentions Mention[]
+
+  @@index([userId])
+  @@map("scans")
+}
+
+model Mention {
+  id        String       @id @default(cuid())
+  userId    String       @map("user_id")
+  scanId    String?      @map("scan_id")
+  url       String
+  title     String?
+  snippet   String?
+  source    String?
+  status    MentionStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scan           Scan?            @relation(fields: [scanId], references: [id])
+  removalRequests RemovalRequest[]
+
+  @@index([userId])
+  @@index([scanId])
+  @@map("mentions")
+}
+
+model RemovalRequest {
+  id          String        @id @default(cuid())
+  userId      String        @map("user_id")
+  mentionId   String        @map("mention_id")
+  type        RemovalType
+  status      RemovalStatus @default(PENDING)
+  templateUsed String?      @map("template_used")
+  sentAt      DateTime?     @map("sent_at")
+  respondedAt DateTime?     @map("responded_at")
+  notes       String?
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mention Mention @relation(fields: [mentionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([mentionId])
+  @@map("removal_requests")
+}
+
+model Subscription {
+  id                 String   @id @default(cuid())
+  userId             String   @map("user_id")
+  stripeSubscriptionId String @unique @map("stripe_subscription_id")
+  stripePriceId      String   @map("stripe_price_id")
+  status             String
+  currentPeriodStart DateTime @map("current_period_start")
+  currentPeriodEnd   DateTime @map("current_period_end")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("subscriptions")
+}
+
+enum Plan {
+  FREE
+  BASIC
+  PRO
+}
+
+enum ScanStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum MentionStatus {
+  ACTIVE
+  REMOVAL_REQUESTED
+  REMOVED
+  FAILED
+}
+
+enum RemovalType {
+  GDPR_REQUEST
+  CCPA_REQUEST
+  GOOGLE_DELISTING
+  DIRECT_CONTACT
+  MANUAL
+}
+
+enum RemovalStatus {
+  PENDING
+  SENT
+  ACKNOWLEDGED
+  COMPLETED
+  REJECTED
+  FAILED
+}
